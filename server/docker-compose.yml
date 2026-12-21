@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: destek
+      POSTGRES_PASSWORD: destek123   # sadece yerel geliştirme için
+      POSTGRES_DB: destek
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - veri:/var/lib/postgresql/data
+volumes:
+  veri:
