@@ -46,4 +46,38 @@ app.post('/api/login', async (req, res) => {
   res.json({ token });
 });
 
+// Giriş kontrolü
+function auth(req, res, next) {
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Giriş gerekli' });
+  }
+}
+
+// Talep açma
+app.post('/api/tickets', auth, async (req, res) => {
+  const { title, description } = req.body || {};
+  if (!metin(title) || !metin(description)) {
+    return res.status(400).json({ error: 'Başlık ve açıklama gerekli' });
+  }
+  const { rows } = await pool.query(
+    'INSERT INTO tickets (title, description, created_by) VALUES ($1, $2, $3) RETURNING *',
+    [title.trim(), description.trim(), req.user.id]
+  );
+  res.status(201).json(rows[0]);
+});
+
+// Listeleme: müşteri kendi taleplerini, personel hepsini görür
+app.get('/api/tickets', auth, async (req, res) => {
+  const musteri = req.user.role === 'customer';
+  const { rows } = await pool.query(
+    `SELECT * FROM tickets ${musteri ? 'WHERE created_by = $1' : ''} ORDER BY created_at DESC`,
+    musteri ? [req.user.id] : []
+  );
+  res.json(rows);
+});
+
 app.listen(process.env.PORT || 3000, () => console.log('Sunucu çalışıyor'));
