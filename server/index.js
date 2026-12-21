@@ -80,4 +80,25 @@ app.get('/api/tickets', auth, async (req, res) => {
   res.json(rows);
 });
 
-app.listen(process.env.PORT || 3000, () => console.log('Sunucu çalışıyor'));
+// Durum güncelleme (yalnızca personel)
+app.patch('/api/tickets/:id', auth, async (req, res) => {
+  if (req.user.role === 'customer') return res.status(403).json({ error: 'Yetkin yok' });
+  const id = Number(req.params.id);
+  const { status } = req.body || {};
+  if (!Number.isInteger(id) || !['open', 'in_progress', 'resolved'].includes(status)) {
+    return res.status(400).json({ error: 'Geçersiz istek' });
+  }
+  const { rows } = await pool.query(
+    `UPDATE tickets SET status = $1::text, assigned_to = $2,
+       resolved_at = CASE WHEN $1::text = 'resolved' THEN now() END
+     WHERE id = $3 RETURNING *`,
+    [status, req.user.id, id]
+  );
+  if (!rows[0]) return res.status(404).json({ error: 'Talep bulunamadı' });
+  res.json(rows[0]);
+});
+
+app.listen(process.env.PORT || 3000, (err) => {
+  if (err) throw err;
+  console.log('Sunucu çalışıyor');
+});
