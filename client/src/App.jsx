@@ -1,15 +1,17 @@
 import { useState } from 'react';
 
 const API = 'http://localhost:3000/api';
+const DURUMLAR = { open: 'Açık', in_progress: 'İşlemde', resolved: 'Çözüldü' };
 
 export default function App() {
   const [token, setToken] = useState('');
+  const [role, setRole] = useState('');
   const [tickets, setTickets] = useState([]);
   const [error, setError] = useState('');
 
-  async function request(path, body, t = token) {
+  async function request(path, body, t = token, method = body ? 'POST' : 'GET') {
     const res = await fetch(API + path, {
-      method: body ? 'POST' : 'GET',
+      method,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
       body: body && JSON.stringify(body),
     });
@@ -18,21 +20,28 @@ export default function App() {
     return data;
   }
 
-  async function submit(e, action) {
-    e.preventDefault();
-    const form = e.target;
+  async function run(action) {
     setError('');
     try {
-      await action(Object.fromEntries(new FormData(form)));
-      form.reset();
+      await action();
     } catch (err) {
       setError(err.message);
     }
   }
 
+  function submit(e, action) {
+    e.preventDefault();
+    const form = e.target;
+    run(async () => {
+      await action(Object.fromEntries(new FormData(form)));
+      form.reset();
+    });
+  }
+
   const login = async (values) => {
     const { token: t } = await request('/login', values);
     setTickets(await request('/tickets', null, t));
+    setRole(JSON.parse(atob(t.split('.')[1])).role);
     setToken(t);
   };
 
@@ -40,6 +49,12 @@ export default function App() {
     await request('/tickets', values);
     setTickets(await request('/tickets'));
   };
+
+  const changeStatus = (id, status) =>
+    run(async () => {
+      await request(`/tickets/${id}`, { status }, token, 'PATCH');
+      setTickets(await request('/tickets'));
+    });
 
   return (
     <main>
@@ -54,15 +69,26 @@ export default function App() {
         </form>
       ) : (
         <>
-          <form onSubmit={(e) => submit(e, addTicket)}>
-            <input name="title" placeholder="Başlık" required />
-            <input name="description" placeholder="Açıklama" required />
-            <button>Talep aç</button>
-          </form>
+          {role === 'customer' && (
+            <form onSubmit={(e) => submit(e, addTicket)}>
+              <input name="title" placeholder="Başlık" required />
+              <input name="description" placeholder="Açıklama" required />
+              <button>Talep aç</button>
+            </form>
+          )}
           <ul>
             {tickets.map((t) => (
               <li key={t.id}>
-                <b>{t.title}</b>: {t.description} ({t.status})
+                <b>{t.title}</b>: {t.description}{' '}
+                {role === 'customer' ? (
+                  <em>({DURUMLAR[t.status]})</em>
+                ) : (
+                  <select value={t.status} onChange={(e) => changeStatus(t.id, e.target.value)}>
+                    {Object.entries(DURUMLAR).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                )}
               </li>
             ))}
           </ul>
