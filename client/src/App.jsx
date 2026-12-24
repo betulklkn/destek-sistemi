@@ -89,6 +89,7 @@ export default function App() {
                     ))}
                   </select>
                 )}
+                <small> [{t.category || 'Diğer'}{t.priority === 'high' && ' · Yüksek öncelik'}] </small>
                 <Messages ticketId={t.id} token={token} />
 
               </li>

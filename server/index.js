@@ -59,6 +59,16 @@ function auth(req, res, next) {
     res.status(401).json({ error: 'Giriş gerekli' });
   }
 }
+function oneri(yazi) {
+  const harf = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' };
+  const s = yazi.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => harf[c]);
+  let kategori = 'Diğer';
+  if (/yazici|ekran|klavye|fare|bilgisayar/.test(s)) kategori = 'Donanım';
+  else if (/internet|wifi|vpn|baglanti/.test(s)) kategori = 'Ağ';
+  else if (/sifre|parola|hesap|giris/.test(s)) kategori = 'Hesap';
+  const oncelik = /acil|calismiyor|acilmiyor|giremiyorum/.test(s) ? 'high' : 'medium';
+  return { kategori, oncelik };
+}
 
 // Talep açma
 app.post('/api/tickets', auth, async (req, res) => {
@@ -66,9 +76,10 @@ app.post('/api/tickets', auth, async (req, res) => {
   if (!metin(title) || !metin(description)) {
     return res.status(400).json({ error: 'Başlık ve açıklama gerekli' });
   }
+    const { kategori, oncelik } = oneri(`${title} ${description}`);
   const { rows } = await pool.query(
-    'INSERT INTO tickets (title, description, created_by) VALUES ($1, $2, $3) RETURNING *',
-    [title.trim(), description.trim(), req.user.id]
+    'INSERT INTO tickets (title, description, created_by, category, priority) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+    [title.trim(), description.trim(), req.user.id, kategori, oncelik]
   );
   res.status(201).json(rows[0]);
 });
