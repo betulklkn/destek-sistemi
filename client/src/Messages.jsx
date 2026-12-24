@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
 
 export default function Messages({ ticketId, token }) {
   const [list, setList] = useState(null);
@@ -31,6 +32,15 @@ export default function Messages({ ticketId, token }) {
       load();
     }
   };
+    const acik = list !== null;
+
+  useEffect(() => {
+    if (!acik) return;
+    const socket = io('http://localhost:3000', { auth: { token } });
+    socket.on('connect', () => socket.emit('katil', ticketId));
+    socket.on('yeni-mesaj', load);
+    return () => socket.disconnect();
+  }, [acik, ticketId, token]);
 
   return (
     <div>

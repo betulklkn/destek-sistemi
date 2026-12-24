@@ -7,6 +7,9 @@ const { Pool } = require('pg');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const app = express();
+const server = require('http').createServer(app);
+const { Server } = require('socket.io');
+const io = new Server(server, { cors: { origin: 'http://localhost:5173' } });
 app.use(cors());
 app.use(express.json());
 
@@ -127,10 +130,28 @@ app.post('/api/tickets/:id/messages', auth, talepErisimi, async (req, res) => {
     'INSERT INTO messages (ticket_id, user_id, body) VALUES ($1, $2, $3)',
     [req.params.id, req.user.id, body.trim()]
   );
+  io.to(`talep-${Number(req.params.id)}`).emit('yeni-mesaj');
   res.status(201).json({ ok: true });
 });
 
-app.listen(process.env.PORT || 3000, (err) => {
-  if (err) throw err;
-  console.log('Sunucu çalışıyor');
+// Anlık bağlantı: önce giriş, sonra talebe erişim kontrolü
+io.use((socket, next) => {
+  try {
+    socket.user = jwt.verify(socket.handshake.auth.token, process.env.JWT_SECRET);
+    next();
+  } catch {
+    next(new Error('Giriş gerekli'));
+  }
 });
+
+io.on('connection', (socket) => {
+  socket.on('katil', async (ticketId) => {
+    const id = Number(ticketId);
+    if (!Number.isInteger(id)) return;
+    const { rows } = await pool.query('SELECT created_by FROM tickets WHERE id = $1', [id]);
+    if (!rows[0] || (socket.user.role === 'customer' && rows[0].created_by !== socket.user.id)) return;
+    socket.join(`talep-${id}`);
+  });
+});
+
+server.listen(process.env.PORT || 3000, () => console.log('Sunucu çalışıyor'));
