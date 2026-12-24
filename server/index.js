@@ -18,7 +18,7 @@ app.post('/api/register', async (req, res) => {
   if (!metin(name) || !metin(email) || !metin(password) || password.length < 8) {
     return res.status(400).json({ error: 'Ad, e-posta ve en az 8 karakterli şifre gerekli' });
   }
-  const hash = await bcrypt.hash(password, 10); // şifre asla düz saklanmaz
+  const hash = await bcrypt.hash(password, 10);
   try {
     const { rows } = await pool.query(
       'INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id, name, email, role',
@@ -70,7 +70,7 @@ app.post('/api/tickets', auth, async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-// Listeleme: müşteri kendi taleplerini, personel hepsini görür
+// Talep listesi
 app.get('/api/tickets', auth, async (req, res) => {
   const musteri = req.user.role === 'customer';
   const { rows } = await pool.query(
@@ -96,6 +96,38 @@ app.patch('/api/tickets/:id', auth, async (req, res) => {
   );
   if (!rows[0]) return res.status(404).json({ error: 'Talep bulunamadı' });
   res.json(rows[0]);
+});
+
+// Müşteri yalnızca kendi talebine erişebilir
+async function talepErisimi(req, res, next) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Geçersiz istek' });
+  const { rows } = await pool.query('SELECT created_by FROM tickets WHERE id = $1', [id]);
+  if (!rows[0] || (req.user.role === 'customer' && rows[0].created_by !== req.user.id)) {
+    return res.status(404).json({ error: 'Talep bulunamadı' });
+  }
+  next();
+}
+
+// Mesajlar
+app.get('/api/tickets/:id/messages', auth, talepErisimi, async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT m.id, m.body, u.name FROM messages m
+     JOIN users u ON u.id = m.user_id
+     WHERE m.ticket_id = $1 ORDER BY m.id`,
+    [req.params.id]
+  );
+  res.json(rows);
+});
+
+app.post('/api/tickets/:id/messages', auth, talepErisimi, async (req, res) => {
+  const { body } = req.body || {};
+  if (!metin(body)) return res.status(400).json({ error: 'Mesaj boş olamaz' });
+  await pool.query(
+    'INSERT INTO messages (ticket_id, user_id, body) VALUES ($1, $2, $3)',
+    [req.params.id, req.user.id, body.trim()]
+  );
+  res.status(201).json({ ok: true });
 });
 
 app.listen(process.env.PORT || 3000, (err) => {

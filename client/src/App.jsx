@@ -1,5 +1,5 @@
 import { useState } from 'react';
-
+import Messages from './Messages.jsx';
 const API = 'http://localhost:3000/api';
 const DURUMLAR = { open: 'Açık', in_progress: 'İşlemde', resolved: 'Çözüldü' };
 
@@ -89,6 +89,8 @@ export default function App() {
                     ))}
                   </select>
                 )}
+                <Messages ticketId={t.id} token={token} />
+
               </li>
             ))}
           </ul>
